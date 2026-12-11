@@ -16,10 +16,9 @@ is organized. The goal is a UI that is obvious to a normal person, visually
 intentional, and responsive to what they do. A first pass is not finished
 until it has gone through the mandatory enhancement pass below.
 
-This skill is a focused companion to `ui-design`, not a replacement for a
-full accessibility or implementation audit. Preserve existing project
-conventions during refinement when they serve the user; improve them when
-they create the problems below.
+Preserve existing project conventions during refinement when they serve the
+user. Improve them when they create the problems below. Use a dedicated
+audit when the task calls for a full accessibility or implementation review.
 
 ## Non-negotiable quality floor
 

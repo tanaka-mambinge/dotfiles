@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morph line</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#08060c;color:#fff;font-family:system-ui,sans-serif}
+  #fit{position:fixed;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+  #stage{position:relative;width:1920px;height:1080px;overflow:hidden;cursor:pointer;background:#12061f}
+  #stage canvas{position:absolute;inset:0;width:100%;height:100%}
+  #bar{position:fixed;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;gap:14px;padding:0 16px;opacity:.65}
+  #bar:hover,#bar:focus-within{opacity:1}
+  #pp{width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:inherit;cursor:pointer;border-radius:8px;flex:none}
+  #pp:hover{background:#ffffff1c}
+  #seek{flex:1;height:44px;appearance:none;background:none;cursor:pointer;--p:0%}
+  #seek::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#fff var(--p),#ffffff33 var(--p))}
+  #seek::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:#fff}
+  #seek::-moz-range-track{height:6px;border-radius:3px;background:#ffffff33}
+  #seek::-moz-range-progress{height:6px;border-radius:3px;background:#fff}
+  #seek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff}
+  #time{font-variant-numeric:tabular-nums;font-size:14px;flex:none}
+  body.bare #bar{display:none}
+</style>
+<script src="./node_modules/gsap/dist/gsap.min.js"></script>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="fit"><div id="stage"></div></div>
+<div id="bar">
+  <button id="pp" aria-label="Play or pause"></button>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
+  <span id="time">0:00 / 0:00</span>
+</div>
+<script type="module">
+import { DUR, canvas, render, sharpness } from './scene.js';
+
+const q = new URLSearchParams(location.search);
+const CHROME = q.get('chrome') !== '0', PLAY = q.get('play') !== '0', LOOP = q.get('loop') === '1';
+const $ = id => document.getElementById(id);
+const stage = $('stage'), fit = $('fit'), pp = $('pp'), seek = $('seek'), time = $('time');
+stage.append(canvas);
+if (!CHROME) document.body.classList.add('bare');
+
+function size() {
+  const room = innerHeight - (CHROME ? 64 : 0), k = Math.max(.05, Math.min(innerWidth / 1920, room / 1080));
+  fit.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(room - 1080 * k) / 2}px) scale(${k})`;
+  if (CHROME) sharpness(Math.min(1, Math.max(.35, k * devicePixelRatio)));
+}
+addEventListener('resize', () => { size(); if (window.__ready) show(t); }); size();
+
+/* Lucide icons */
+const icon = d => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  play: icon('<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>'),
+  pause: icon('<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>'),
+  again: icon('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
+};
+
+let t = 0, t0 = 0, playing = false, resume = false, dragging = false, shown = '';
+const clock = v => `0:${String(Math.floor(v)).padStart(2, '0')}`;
+function ui() {
+  const name = playing ? 'pause' : t >= DUR - .01 ? 'again' : 'play';
+  if (name !== shown) pp.innerHTML = ICONS[shown = name];
+  if (!dragging) seek.value = t / DUR * 1000;
+  seek.style.setProperty('--p', t / DUR * 100 + '%');
+  time.textContent = `${clock(t)} / ${clock(DUR)}`;
+}
+function show(v) { t = Math.min(DUR, Math.max(0, v)); render(t); ui(); }
+function tick(now) {
+  if (!playing) return;
+  let v = (now - t0) / 1000;
+  if (v >= DUR) { if (LOOP) { v = 0; t0 = now; } else { v = DUR; playing = false; } }
+  show(v);
+  if (playing) requestAnimationFrame(tick);
+}
+function play() { if (t >= DUR - .01) t = 0; t0 = performance.now() - t * 1000; playing = true; ui(); requestAnimationFrame(tick); }
+function pause() { playing = false; ui(); }
+const toggle = () => playing ? pause() : play();
+function jump(v) { const was = playing; playing = false; show(v); if (was) play(); }
+
+pp.onclick = toggle;
+stage.onclick = toggle;
+seek.oninput = () => { if (!dragging) { resume = playing; dragging = true; } pause(); show(seek.value / 1000 * DUR); };
+seek.onchange = () => { dragging = false; if (resume) play(); };
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); jump(t - 1); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); jump(t + 1); }
+  else if (e.code === 'Home') { e.preventDefault(); jump(0); }
+});
+
+window.__dur = DUR;
+window.__seek = async v => { playing = false; show(v); };
+show(parseFloat(q.get('t')) || 0);
+window.__ready = true;
+if (PLAY) play();
+</script>
+</body>
+</html>
