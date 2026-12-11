@@ -173,6 +173,28 @@ reset_opencode() {
   fi
 }
 
+gpt() {
+    local profile="$1"
+
+    if [[ -z "$profile" ]]; then
+        /usr/lib/chatgpt/ChatGPT >/dev/null 2>&1 &!
+        return
+    fi
+
+    if [[ ! "$profile" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+        echo "Invalid profile name"
+        return 1
+    fi
+
+    local base="$HOME/.local/share/chatgpt-$profile"
+    mkdir -p "$base/config" "$base/data" "$base/cache" "$base/codex"
+
+    XDG_CONFIG_HOME="$base/config" \
+    XDG_DATA_HOME="$base/data" \
+    XDG_CACHE_HOME="$base/cache" \
+    CODEX_HOME="$base/codex" \
+    /usr/lib/chatgpt/ChatGPT >/dev/null 2>&1 &!
+}
 
 gwork() {
     git config user.name "tmambinge"
@@ -240,124 +262,63 @@ devices() {
     fi
 }
 
-workspaces() {
-  local DIR="$HOME/.local/share/warp-terminal/launch_configurations"
-
-  [[ -d "$DIR" ]] || {
-    echo "Warp launch config directory not found: $DIR"
-    return 1
-  }
-
-  local file
-  file=$(ls -1 "$DIR" | fzf --prompt="Warp config > ")
-
-  [[ -n "$file" ]] || return 0
-
-  code "$DIR/$file"
-}
-
-devsvc() {
-  # label|systemd_unit
-  local services=(
-    "OpenCode (opencode) [user]|--user opencode"
-    "Vicinae (vicinae) [user]|--user vicinae"
-    "Tailscale Serve (opencode-tailscale)|opencode-tailscale"
-    "Portless Proxy (portless-proxy) [user]|--user portless-proxy"
-    "MailDev (maildev) [user]|--user maildev"
-    "Docker (docker)|docker"
-    "PostgreSQL (postgresql-17)|postgresql-17"
-    "MySQL (mysqld)|mysqld"
-    "MongoDB (mongod)|mongod"
-    "Typesense (typesense-server)|typesense-server"
-    "Valkey (valkey)|valkey"
-  )
-
-  command -v fzf >/dev/null 2>&1 || {
-    echo "fzf not found. Install with: sudo dnf install fzf"
-    return 1
-  }
-
-  local choice unit action
-  choice=$(printf "%s\n" "${services[@]}" | fzf --prompt="Service > " --height=40% --reverse)
-
-  [[ -n "$choice" ]] || return 0
-
-  unit="${choice##*|}"
-
-  action=$(printf "%s\n" start stop restart status | fzf --prompt="Action > " --height=20% --reverse)
-  [[ -n "$action" ]] || return 0
-
-  # Check if it's a user service
-  local user_flag=""
-  if [[ "$unit" == --user* ]]; then
-    user_flag="--user"
-    unit="${unit#--user }"
-  fi
-
-  case "$action" in
-    start|stop|restart) systemctl $user_flag "$action" "$unit" ;;
-    status) systemctl $user_flag status "$unit" --no-pager ;;
-    *) return 0 ;;
-  esac
-}
-
 update_discord() {
   local tarball_path="$1"
   local discord_dir="/opt/discord"
   local tmp_dir="/tmp/discord-update-$$"
-  
+
   # Validate input
   [[ -z "$tarball_path" ]] && { echo "Usage: update_discord <path-to-tarball>"; return 1; }
   [[ -f "$tarball_path" ]] || { echo "Error: File not found: $tarball_path"; return 1; }
   [[ "$tarball_path" =~ \.tar\.gz$ ]] || { echo "Error: Expected .tar.gz file"; return 1; }
-  
+
   # Check sudo access
   sudo -n true 2>/dev/null || { echo "Error: sudo access required"; return 1; }
-  
+
   echo "▶ Stopping Discord..."
   pkill -f Discord 2>/dev/null || true
   sleep 1
-  
+
   echo "▶ Extracting $tarball_path..."
   mkdir -p "$tmp_dir" || { echo "Error: Cannot create temp directory"; return 1; }
   tar -xzf "$tarball_path" -C "$tmp_dir" --strip-components=0 2>/dev/null || \
     tar -xzf "$tarball_path" -C "$tmp_dir" 2>/dev/null || \
     { echo "Error: Failed to extract tarball"; rm -rf "$tmp_dir"; return 1; }
-  
+
   # Find extracted Discord directory
   local extracted_dir
   extracted_dir=$(find "$tmp_dir" -maxdepth 1 -type d -name "Discord" | head -1)
   [[ -z "$extracted_dir" ]] && { echo "Error: Discord directory not found in tarball"; rm -rf "$tmp_dir"; return 1; }
-  
+
   # Get version from directory or tarball
   local version
   version=$(echo "$tarball_path" | grep -oP 'discord-\K[0-9.]+' || echo "unknown")
-  
+
   # Backup old version
   if [[ -d "$discord_dir" ]]; then
     local backup_name="discord-backup-$(date +%Y%m%d-%H%M%S)"
     echo "▶ Backing up current version to /opt/$backup_name..."
-    sudo mv "$discord_dir" "/opt/$backup_name" || { 
-      echo "Error: Failed to backup old version"; 
-      rm -rf "$tmp_dir"; 
-      return 1; 
+    sudo mv "$discord_dir" "/opt/$backup_name" || {
+      echo "Error: Failed to backup old version";
+      rm -rf "$tmp_dir";
+      return 1;
     }
   fi
-  
+
   echo "▶ Installing Discord $version..."
-  sudo mv "$extracted_dir" "$discord_dir" || { 
-    echo "Error: Failed to install new version"; 
-    rm -rf "$tmp_dir"; 
-    return 1; 
+  sudo mv "$extracted_dir" "$discord_dir" || {
+    echo "Error: Failed to install new version";
+    rm -rf "$tmp_dir";
+    return 1;
   }
-  
+
   echo "▶ Setting permissions..."
   sudo chown -R root:root "$discord_dir"
   sudo chmod 755 "$discord_dir"
-  
+
   # Cleanup
   rm -rf "$tmp_dir"
-  
+
   echo "✓ Discord updated successfully to version $version"
   echo "  Location: $discord_dir"
   echo "  Backup: /opt/discord-backup-* (run 'sudo rm /opt/discord-backup-*' to clean up old backups)"
@@ -481,3 +442,4 @@ codexp() {
 keys() {
   cd ~/keys
 }
+export PATH="$HOME/.rive/bin:$PATH"

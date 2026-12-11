@@ -78,6 +78,12 @@
 * Do not use `agent-browser` auto-connect or launch modes that open or attach to the user's browser.
 * If browser automation is needed and the in-app browser cannot perform a required operation, use `agent-browser` in its headless/non-window mode when available. Keep the work in the in-app browser whenever it supports the task.
 
+# File Pickers and Attachments
+
+* Never open, invoke, or interact with a file picker, including native file chooser dialogs and browser upload controls that launch one. This prohibition applies even when a task asks to attach or upload a file.
+* For file transfer, use a supported route that does not open a picker, such as passing file bytes or Base64 directly to the intended MCP/API, or a programmatic upload path that never surfaces a chooser.
+* If no non-picker route is available, explain the limitation and request a direct file attachment in chat. Never fall back to a file picker.
+
 # Parallel Workstreams
 
 * Apply this only when I explicitly ask you to create parallel threads, child threads, or subagents. Do not force it on every task.
@@ -129,6 +135,7 @@
 * For `agent-browser`, use accessibility snapshots, text extraction, semantic locators, DOM attributes, and page evaluation for navigation and interaction whenever they provide the needed information. Do not take a screenshot merely to locate or click ordinary text or controls.
 * Use screenshots when visual appearance matters, the accessibility/DOM representation is incomplete, an image or canvas is the subject, or text-first inspection is ambiguous. Apply the image-optimization rules before reading or sending those screenshots.
 * For Cloudflare tasks, prefer the Cloudflare CLI and structured command output over browser navigation. If authentication is required, pause and ask the user to authenticate through the CLI or its normal login flow; never request or expose credentials, tokens, or secrets in chat or command output.
+* When interacting with Cloudflare, use the `cf` CLI unless the project has a Wrangler configuration file.
 
 # Docker Image Downloads
 
